@@ -1,15 +1,46 @@
-import { useEffect, useState } from "react";
-import { Building2, LogOut, RotateCcw, Sparkles, UserCheck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import AuthView from "./components/AuthView";
 import CompanyWorkspace from "./components/CompanyWorkspace";
 import ReferrerWorkspace from "./components/ReferrerWorkspace";
+import { Sidebar } from "./components/layout/Sidebar";
+import { TopNav } from "./components/layout/TopNav";
+import { ToastContainer } from "./components/ui/Toast";
+
+const PAGE_META = {
+  company: {
+    overview: { title: "Company Dashboard", crumbs: ["TalentBridge AI", "Company", "Dashboard"] },
+    jobs: { title: "Job Management", crumbs: ["TalentBridge AI", "Company", "Job Postings"] },
+    referrals: { title: "Referral Management", crumbs: ["TalentBridge AI", "Company", "Referrals"] },
+  },
+  referrer: {
+    overview: { title: "Referrer Dashboard", crumbs: ["TalentBridge AI", "Referrer", "Dashboard"] },
+    jobs: { title: "Job Explorer", crumbs: ["TalentBridge AI", "Referrer", "Job Explorer"] },
+    referrals: { title: "My Referrals", crumbs: ["TalentBridge AI", "Referrer", "My Referrals"] },
+  },
+};
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [activePage, setActivePage] = useState("overview");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [workspaceKey, setWorkspaceKey] = useState(0);
+  const [toasts, setToasts] = useState([]);
+
+  const addToast = useCallback((message, type = "success") => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3500);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem("tb_token");
@@ -27,19 +58,21 @@ export default function App() {
   function handleAuthSuccess(data) {
     localStorage.setItem("tb_token", data.token);
     setUser(data.user);
+    setActivePage("overview");
   }
 
   function handleLogout() {
     localStorage.removeItem("tb_token");
     setUser(null);
+    setActivePage("overview");
   }
 
   async function handleResetDemo() {
     setResetting(true);
     try {
       await api.resetDemo();
-      // Re-authenticate current demo user if applicable, or refresh workspace
       setWorkspaceKey((k) => k + 1);
+      addToast("Demo data restored to initial state.");
     } catch {
       handleLogout();
     } finally {
@@ -49,74 +82,74 @@ export default function App() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-[#64748B] text-sm">
         Loading TalentBridge AI...
       </div>
     );
   }
 
   if (!user) {
-    return <AuthView onAuthSuccess={handleAuthSuccess} />;
+    return (
+      <>
+        <AuthView onAuthSuccess={handleAuthSuccess} />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
   }
 
+  const meta =
+    PAGE_META[user.role]?.[activePage] ||
+    PAGE_META[user.role]?.overview || {
+      title: "Dashboard",
+      crumbs: ["TalentBridge AI"],
+    };
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-indigo-600 text-white">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-bold text-slate-900 tracking-tight">
-                TalentBridge AI
-              </span>
-              <span className="hidden sm:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
-                {user.role === "company" ? "Company Portal" : "Referrer Network"}
-              </span>
-            </div>
-          </div>
+    <div className="min-h-screen bg-[#F8FAFC] flex">
+      <Sidebar
+        user={user}
+        activePage={activePage}
+        onNavigate={setActivePage}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        onLogout={handleLogout}
+      />
 
-          <div className="flex items-center gap-3">
-            <div className="hidden md:flex items-center gap-2 text-sm text-slate-700 bg-slate-100 px-3 py-1.5 rounded-lg">
-              {user.role === "company" ? (
-                <Building2 className="w-4 h-4 text-indigo-600" />
-              ) : (
-                <UserCheck className="w-4 h-4 text-emerald-600" />
-              )}
-              <span className="font-medium">
-                {user.role === "company" ? user.company_name || user.name : user.name}
-              </span>
-            </div>
+      <div className="flex-1 min-w-0 flex flex-col">
+        <TopNav
+          user={user}
+          pageTitle={meta.title}
+          breadcrumbs={meta.crumbs}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onResetDemo={handleResetDemo}
+          resetting={resetting}
+          onLogout={handleLogout}
+        />
 
-            <button
-              onClick={handleResetDemo}
-              disabled={resetting}
-              title="Reset in-memory demo data"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg hover:bg-slate-50 transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset Demo
-            </button>
+        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+          {user.role === "company" ? (
+            <CompanyWorkspace
+              key={workspaceKey}
+              user={user}
+              activePage={activePage}
+              onNavigate={setActivePage}
+              addToast={addToast}
+            />
+          ) : (
+            <ReferrerWorkspace
+              key={workspaceKey}
+              user={user}
+              activePage={activePage}
+              onNavigate={setActivePage}
+              addToast={addToast}
+            />
+          )}
+        </main>
+      </div>
 
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Logout
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-        {user.role === "company" ? (
-          <CompanyWorkspace key={workspaceKey} />
-        ) : (
-          <ReferrerWorkspace key={workspaceKey} />
-        )}
-      </main>
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }
